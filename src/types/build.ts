@@ -151,6 +151,26 @@ export interface Harness {
   protection: ProtectionItem[];
 }
 
+/* ───────────── wiring BOM (Phase 2) ───────────── */
+
+export type BomKind = "material" | "tool";
+
+export interface BomItem extends SourceMeta {
+  id: string;
+  /** material = consumable that gets used up; tool = workshop equipment that is reused. */
+  kind: BomKind;
+  nameEn: string;
+  nameKm: string;
+  /** Generic sizing note — never a made-up number. */
+  spec: string;
+  usedFor: string;
+  /** Quantity needed; `value: null` until measured on the real harness. */
+  qty: Measured<number>;
+  harness: HarnessVariant | "both";
+  /** Links a material to the protection checklist item it supplies. */
+  protectionId?: ProtectionId;
+}
+
 export interface PinoutEntry extends SourceMeta {
   id: string;
   connector: string;
@@ -178,6 +198,7 @@ export interface EngineDef {
   lube: LubePoint[];
   harnesses: Record<HarnessVariant, Harness>;
   ecuPinout: PinoutEntry[];
+  bom: BomItem[];
   /** Reserved 3D model (.glb). `null` until an asset exists. */
   glbUrl: string | null;
 }
@@ -251,7 +272,9 @@ export type SourcedKind =
   | "lube"
   | "procedure"
   | "part"
-  | "protection";
+  | "protection"
+  | "bom"
+  | "bom_qty";
 
 export interface LabelledSource {
   path: string;

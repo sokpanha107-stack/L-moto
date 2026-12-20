@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { MODE_STANDARD, type BuildConfig, type EngineDef, type StepId, type VerificationSummary } from "../types/build";
 import { stepsFor } from "../utils/selectors";
+import { EngineLayoutCard } from "./Diagrams";
 import { Card, Chip, MeasuredValue, StatusBadge, TableWrap, VerificationBanner, td, th } from "./ui";
 
 interface Props {
@@ -39,6 +40,8 @@ export default function WorkbenchView({ config, engine, summary }: Props) {
           </Chip>
         ))}
       </div>
+
+      <EngineLayoutCard step={step.id} config={config} />
 
       <Card
         title={

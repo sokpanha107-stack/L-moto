@@ -91,6 +91,11 @@ export function collectSourced(
     push(`${engine.id}.pinout.${p.id}`, `${p.signal} pin`, "pinout", p, p.pin === null),
   );
 
+  engine.bom.forEach((b) => {
+    push(`${engine.id}.bom.${b.id}`, `${b.nameEn} (${b.kind})`, "bom", b);
+    push(`${engine.id}.bom.${b.id}.qty`, `${b.nameEn} quantity`, "bom_qty", b.qty, b.qty.value === null);
+  });
+
   selectedParts.forEach((p) => push(`parts.${p.id}`, p.nameEn, "part", p));
   return out;
 }
@@ -335,6 +340,41 @@ export function guardBuild(
       code: "WIRE_BASELINE_UNKNOWN",
       severity: "info",
       message: `Stock wire gauge is not entered for ${unknownBaseline} circuits, so the modified harness cannot be compared against stock.`,
+    });
+  }
+
+  /* 7 ── wiring BOM */
+  engine.bom.forEach((b) => {
+    if (b.kind !== "material" && b.kind !== "tool") {
+      w.push({
+        code: "BOM_KIND_INVALID",
+        severity: "error",
+        message: `BOM item "${b.nameEn}" must be a material or a tool.`,
+        path: `${engine.id}.bom.${b.id}`,
+      });
+    }
+  });
+  (["stock", "modified"] as const).forEach((v) => {
+    engine.harnesses[v].protection.forEach((p) => {
+      const supplied = engine.bom.some(
+        (b) => b.kind === "material" && b.protectionId === p.id && (b.harness === "both" || b.harness === v),
+      );
+      if (!supplied) {
+        w.push({
+          code: "BOM_MISSING_PROTECTION",
+          severity: "warn",
+          message: `${p.nameEn} is on the ${v} checklist but no BOM material supplies it.`,
+          path: `${engine.id}.${v}.protection.${p.id}`,
+        });
+      }
+    });
+  });
+  const emptyQty = items.filter((i) => i.kind === "bom_qty" && i.empty).length;
+  if (emptyQty > 0) {
+    w.push({
+      code: "BOM_QTY_NOT_ENTERED",
+      severity: "info",
+      message: `${emptyQty} of ${totalOf("bom_qty")} BOM quantities are not entered yet.`,
     });
   }
 

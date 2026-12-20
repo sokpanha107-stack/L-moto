@@ -1,6 +1,7 @@
 import { BRANDS, CATEGORY_LABEL, ENGINES, PLANNED_ENGINES } from "../data/mockBuilds";
 import { MODE_STANDARD, type BrandId, type BuildConfig, type EngineDef, type GuardWarning, type VerificationSummary } from "../types/build";
-import { partsForEngine } from "../utils/selectors";
+import { partsForEngine, selectedParts } from "../utils/selectors";
+import { EngineBadgeCard } from "./Diagrams";
 import {
   Card,
   Chip,
@@ -44,6 +45,8 @@ export default function SetupView({ config, engine, summary, warnings, onChange 
   return (
     <div className="space-y-4">
       <VerificationBanner summary={summary} />
+
+      <EngineBadgeCard engine={engine} config={config} parts={selectedParts(config)} summary={summary} />
 
       <Card title="1 · Engine" subtitle="ម៉ាស៊ីនមូលដ្ឋាន (Base engine) — v1 supports two engines">
         <div className="flex flex-wrap gap-2">
