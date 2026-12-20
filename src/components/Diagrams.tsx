@@ -100,9 +100,9 @@ export function EngineBadgeCard({
 
 /* ───────────── Workbench: block / piston / head / cam layout ───────────── */
 
-type Region = "head" | "cam" | "block" | "piston" | "case";
+export type Region = "head" | "cam" | "block" | "piston" | "case";
 
-const HIGHLIGHT: Record<StepId, Region[]> = {
+export const HIGHLIGHT: Record<StepId, Region[]> = {
   A: [],
   B: ["head", "cam", "block", "piston"],
   C: ["head", "cam", "block", "piston", "case"],

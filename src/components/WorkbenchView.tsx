@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { MODE_STANDARD, type BuildConfig, type EngineDef, type StepId, type VerificationSummary } from "../types/build";
 import { stepsFor } from "../utils/selectors";
 import { EngineLayoutCard } from "./Diagrams";
+
+const Engine3D = lazy(() => import("./Engine3D"));
 import { Card, Chip, MeasuredValue, StatusBadge, TableWrap, VerificationBanner, td, th } from "./ui";
 
 interface Props {
@@ -146,21 +148,26 @@ export default function WorkbenchView({ config, engine, summary }: Props) {
         )}
       </Card>
 
-      <Card title="3D model" subtitle="Reserved for a .glb viewer (Phase 2)">
+      <Card title="3D model" subtitle="Drag to rotate · pinch to zoom · schematic, not to scale">
         <div
           id={GLB_CANVAS_ID}
           data-glb-src={engine.glbUrl ?? ""}
-          className="relative aspect-video w-full overflow-hidden rounded-2xl border border-dashed border-slate-500 bg-slate-900"
+          className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-600 bg-slate-900"
         >
-          {/* A future viewer (three.js / model-viewer) mounts into this container. */}
-          <canvas className="absolute inset-0 h-full w-full" aria-label="3D model canvas (reserved)" />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center">
-            <p className="text-sm font-semibold text-slate-300">3D .glb canvas — reserved</p>
-            <p className="text-xs text-slate-500">
-              {engine.glbUrl ? engine.glbUrl : "No model file yet. Set EngineDef.glbUrl to a .glb in /public/models/."}
-            </p>
-          </div>
+          <Suspense
+            fallback={
+              <div className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
+                Loading 3D…
+              </div>
+            }
+          >
+            <Engine3D step={step.id} glbUrl={engine.glbUrl} />
+          </Suspense>
         </div>
+        <p className="mt-2 text-xs text-slate-400">
+          Amber = parts in focus for this step{step.id === "C" ? "; amber nuts/bolts = fasteners to torque" : ""}.
+          Illustration only — it carries no measurements. Set EngineDef.glbUrl to show a real .glb model instead.
+        </p>
       </Card>
     </div>
   );
