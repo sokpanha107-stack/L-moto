@@ -1,10 +1,12 @@
 /**
- * Interactive 3D engine schematic (three.js). Loaded lazily from WorkbenchView.
+ * Interactive 3D engine schematic (three.js). Loaded lazily.
  *
- *  - Procedural cut-away: crankcase, cylinder block, piston, cylinder head, camshaft.
- *  - Highlights follow the workbench step (same map as the 2D layout card).
- *  - If `glbUrl` is set, that .glb is loaded instead of the procedural model.
- *  - Illustration only: no measurements, not to scale.
+ *  - Procedural cut-away: crankcase, crank, rod, piston, cylinder block, head, cam, valves.
+ *  - Workbench use: `angle` omitted → static pose, highlights follow the step.
+ *  - Lesson use: `angle` (0–720° of crankshaft) → piston, rod, crank, cam (half speed),
+ *    valves, gas colour and spark all follow the angle (idealised four-stroke teaching model).
+ *  - If `glbUrl` is set (and no `angle`), that .glb is loaded instead.
+ *  - Generic illustration only: no measurements, no real valve timing.
  */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -16,14 +18,32 @@ import { HIGHLIGHT, type Region } from "./Diagrams";
 interface Props {
   step: StepId;
   glbUrl: string | null;
+  /** Crankshaft angle in degrees (0–720). `null`/undefined = static (workbench) mode. */
+  angle?: number | null;
 }
 
-export default function Engine3D({ step, glbUrl }: Props) {
+// Teaching-model geometry (arbitrary units, not real dimensions).
+const CRANK_Y = 0.6;
+const CRANK_R = 0.3;
+const ROD_L = 0.95;
+const HEAD_FLOOR = 2.2;
+const PISTON_H = 0.5;
+
+const cycle = (deg: number) => ((deg % 720) + 720) % 720;
+const bump = (deg: number, start: number) => {
+  const d = cycle(deg - start);
+  return d < 180 ? Math.sin((Math.PI * d) / 180) : 0;
+};
+
+export default function Engine3D({ step, glbUrl, angle = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<{ setStep: (s: StepId) => void } | null>(null);
   const stepRef = useRef(step);
   stepRef.current = step;
+  const angleRef = useRef<number | null>(angle);
+  angleRef.current = angle;
   const [error, setError] = useState<string | null>(null);
+  const lesson = angle !== null;
 
   useEffect(() => {
     const el = host.current;
@@ -50,7 +70,8 @@ export default function Engine3D({ step, glbUrl }: Props) {
     controls.enablePan = false;
     controls.minDistance = 4;
     controls.maxDistance = 12;
-    controls.autoRotate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    controls.autoRotate =
+      angleRef.current === null && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     controls.autoRotateSpeed = 1.2;
     controls.addEventListener("start", () => {
       controls.autoRotate = false;
@@ -72,12 +93,11 @@ export default function Engine3D({ step, glbUrl }: Props) {
     const fasteners = new THREE.Group();
     fasteners.visible = false;
 
-    const part = (
+    const make = (
       region: Region,
       geo: THREE.BufferGeometry,
       color: number,
-      pos: [number, number, number],
-      opts: { glass?: boolean; rotX?: number } = {},
+      opts: { glass?: boolean } = {},
     ) => {
       const mat = new THREE.MeshStandardMaterial({
         color,
@@ -89,17 +109,34 @@ export default function Engine3D({ step, glbUrl }: Props) {
       });
       mats[region].push(mat);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(...pos);
-      if (opts.rotX) mesh.rotation.x = opts.rotX;
-      const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geo, 30),
-        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.55 }),
+      mesh.add(
+        new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo, 30),
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.55 }),
+        ),
       );
-      mesh.add(edges);
-      group.add(mesh);
+      return mesh;
     };
+    const place = (m: THREE.Object3D, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    };
+    const q = Math.PI / 2;
 
-    if (glbUrl) {
+    // dynamic handles (lesson mode)
+    const dyn: {
+      piston?: THREE.Object3D;
+      rod?: THREE.Object3D;
+      web?: THREE.Object3D;
+      cam?: THREE.Object3D;
+      intake?: THREE.Object3D;
+      exhaust?: THREE.Object3D;
+      gas?: THREE.Mesh;
+      spark?: THREE.Mesh;
+    } = {};
+
+    if (glbUrl && angleRef.current === null) {
       new GLTFLoader().load(
         glbUrl,
         (gltf) => group.add(gltf.scene),
@@ -107,22 +144,80 @@ export default function Engine3D({ step, glbUrl }: Props) {
         () => setError(`Could not load ${glbUrl}`),
       );
     } else {
-      const q = Math.PI / 2;
-      part("case", new THREE.BoxGeometry(2.4, 0.9, 1.5), 0x475569, [0, 0.45, 0]);
-      part("case", new THREE.CylinderGeometry(0.32, 0.32, 1.9, 32), 0x64748b, [0, 0.6, 0], { rotX: q });
-      part("block", new THREE.BoxGeometry(1.5, 1.3, 1.1), 0x64748b, [0, 1.55, 0], { glass: true });
-      part("piston", new THREE.CylinderGeometry(0.48, 0.48, 0.5, 32), 0xcbd5e1, [0, 1.75, 0]);
-      part("piston", new THREE.CylinderGeometry(0.07, 0.07, 1.0, 16), 0x94a3b8, [0, 1.05, 0]);
-      part("head", new THREE.BoxGeometry(1.6, 0.9, 1.2), 0x64748b, [0, 2.65, 0], { glass: true });
-      part("cam", new THREE.CylinderGeometry(0.15, 0.15, 1.3, 24), 0xe2e8f0, [0, 2.8, 0], { rotX: q });
-      part("cam", new THREE.CylinderGeometry(0.24, 0.24, 0.12, 24), 0xe2e8f0, [0.08, 2.84, 0.3], { rotX: q });
-      part("cam", new THREE.CylinderGeometry(0.24, 0.24, 0.12, 24), 0xe2e8f0, [0.08, 2.84, -0.3], { rotX: q });
-      for (const x of [-0.3, 0.3]) {
-        part("head", new THREE.CylinderGeometry(0.04, 0.04, 0.55, 12), 0x94a3b8, [x, 2.45, 0]);
-        part("head", new THREE.CylinderGeometry(0.14, 0.14, 0.04, 20), 0x94a3b8, [x, 2.2, 0]);
-      }
-      part("head", new THREE.CylinderGeometry(0.07, 0.07, 0.55, 16), 0xe2e8f0, [0, 3.38, 0]);
+      // crankcase + crank
+      place(make("case", new THREE.BoxGeometry(2.4, 0.9, 1.5), 0x475569, { glass: true }), 0, 0.45, 0);
+      place(make("case", new THREE.CylinderGeometry(0.2, 0.2, 1.9, 32), 0x64748b).rotateX(q), 0, CRANK_Y, 0);
+      const web = new THREE.Group();
+      web.position.set(0, CRANK_Y, 0);
+      const webBox = make("case", new THREE.BoxGeometry(0.16, CRANK_R + 0.12, 0.5), 0x94a3b8);
+      webBox.position.set(0, (CRANK_R + 0.12) / 2 - 0.06, 0);
+      web.add(webBox);
+      const pin = make("case", new THREE.CylinderGeometry(0.1, 0.1, 0.6, 20), 0xe2e8f0).rotateX(q);
+      pin.position.set(0, CRANK_R, 0);
+      web.add(pin);
+      group.add(web);
+      dyn.web = web;
 
+      // cylinder block (see-through) + piston + rod
+      place(make("block", new THREE.BoxGeometry(1.5, 1.3, 1.1), 0x64748b, { glass: true }), 0, 1.55, 0);
+      const piston = make("piston", new THREE.CylinderGeometry(0.48, 0.48, PISTON_H, 32), 0xcbd5e1);
+      place(piston, 0, CRANK_Y + CRANK_R + ROD_L, 0);
+      dyn.piston = piston;
+      const rod = new THREE.Group();
+      const rodMesh = make("piston", new THREE.CylinderGeometry(0.07, 0.07, ROD_L, 16), 0x94a3b8);
+      rod.add(rodMesh);
+      rod.position.set(0, CRANK_Y + (CRANK_R + ROD_L + CRANK_R) / 2 - CRANK_R / 2, 0);
+      rod.position.y = (CRANK_Y + CRANK_R + CRANK_Y + CRANK_R + ROD_L) / 2;
+      group.add(rod);
+      dyn.rod = rod;
+
+      // cylinder head (see-through) + cam + valves + plug
+      place(make("head", new THREE.BoxGeometry(1.6, 0.9, 1.2), 0x64748b, { glass: true }), 0, 2.65, 0);
+      const cam = new THREE.Group();
+      cam.position.set(0, 2.8, 0);
+      cam.add(make("cam", new THREE.CylinderGeometry(0.15, 0.15, 1.3, 24), 0xe2e8f0).rotateX(q));
+      for (const [lx, lz] of [[0.14, 0.3], [-0.14, -0.3]] as const) {
+        const lobe = make("cam", new THREE.CylinderGeometry(0.2, 0.2, 0.12, 24), 0xe2e8f0).rotateX(q);
+        lobe.position.set(lx, 0.05, lz);
+        cam.add(lobe);
+      }
+      group.add(cam);
+      dyn.cam = cam;
+
+      const valve = (x: number, color: number) => {
+        const v = new THREE.Group();
+        v.position.set(x, 0, 0);
+        const stem = make("head", new THREE.CylinderGeometry(0.04, 0.04, 0.55, 12), color);
+        stem.position.y = 2.45;
+        const disc = make("head", new THREE.CylinderGeometry(0.14, 0.14, 0.04, 20), color);
+        disc.position.y = HEAD_FLOOR;
+        v.add(stem, disc);
+        group.add(v);
+        return v;
+      };
+      dyn.intake = valve(-0.3, angleRef.current === null ? 0x94a3b8 : 0x38bdf8);
+      dyn.exhaust = valve(0.3, angleRef.current === null ? 0x94a3b8 : 0xf87171);
+      place(make("head", new THREE.CylinderGeometry(0.07, 0.07, 0.55, 16), 0xe2e8f0), 0, 3.38, 0);
+
+      // gas in the cylinder + spark (lesson mode only)
+      if (angleRef.current !== null) {
+        const gas = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.46, 1, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, depthWrite: false }),
+        );
+        group.add(gas);
+        dyn.gas = gas;
+        const spark = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xfde047 }),
+        );
+        spark.position.set(0, 2.32, 0);
+        spark.visible = false;
+        group.add(spark);
+        dyn.spark = spark;
+      }
+
+      // fasteners (workbench step C)
       const amber = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
       for (const x of [-0.65, 0.65]) {
         for (const z of [-0.45, 0.45]) {
@@ -138,6 +233,7 @@ export default function Engine3D({ step, glbUrl }: Props) {
     }
 
     const setStep = (s: StepId) => {
+      if (angleRef.current !== null) return; // lesson mode keeps natural colours
       const hot = HIGHLIGHT[s];
       (Object.keys(mats) as Region[]).forEach((r) =>
         mats[r].forEach((m) => {
@@ -150,6 +246,56 @@ export default function Engine3D({ step, glbUrl }: Props) {
     };
     api.current = { setStep };
     setStep(stepRef.current);
+
+    const GAS = {
+      intake: new THREE.Color(0x38bdf8),
+      comp: new THREE.Color(0xfbbf24),
+      power: new THREE.Color(0xef4444),
+      exhaust: new THREE.Color(0x94a3b8),
+    };
+
+    const pose = (degRaw: number) => {
+      const deg = cycle(degRaw);
+      const t = (deg * Math.PI) / 180;
+      const pinY = CRANK_Y + CRANK_R * Math.cos(t) + Math.sqrt(ROD_L ** 2 - (CRANK_R * Math.sin(t)) ** 2);
+      dyn.piston?.position.setY(pinY);
+      dyn.web?.rotation.set(0, 0, -t);
+      if (dyn.rod) {
+        const cx = CRANK_R * Math.sin(t);
+        const cy = CRANK_Y + CRANK_R * Math.cos(t);
+        const dx = -cx;
+        const dy = pinY - cy;
+        dyn.rod.position.set(cx / 2, (cy + pinY) / 2, 0);
+        dyn.rod.rotation.z = -Math.atan2(dx, dy);
+        dyn.rod.scale.y = Math.hypot(dx, dy) / ROD_L;
+      }
+      dyn.cam?.rotation.set(0, 0, -t / 2); // camshaft turns at half crank speed
+      dyn.intake?.position.setY(-bump(deg, 0) * 0.14);
+      dyn.exhaust?.position.setY(-bump(deg, 540) * 0.14);
+
+      if (dyn.gas) {
+        const top = pinY + PISTON_H / 2;
+        const gap = Math.max(0.05, HEAD_FLOOR - top);
+        dyn.gas.scale.y = gap;
+        dyn.gas.position.y = top + gap / 2;
+        const m = dyn.gas.material as THREE.MeshBasicMaterial;
+        if (deg < 180) {
+          m.color.copy(GAS.intake);
+          m.opacity = 0.35;
+        } else if (deg < 360) {
+          m.color.copy(GAS.intake).lerp(GAS.comp, (deg - 180) / 180);
+          m.opacity = 0.35 + 0.35 * ((deg - 180) / 180);
+        } else if (deg < 540) {
+          m.color.copy(GAS.power).lerp(GAS.exhaust, Math.max(0, (deg - 450) / 90));
+          m.opacity = 0.65 - 0.35 * ((deg - 360) / 180);
+        } else {
+          m.color.copy(GAS.exhaust);
+          m.opacity = 0.3;
+        }
+      }
+      if (dyn.spark) dyn.spark.visible = deg >= 354 && deg <= 378;
+    };
+    if (angleRef.current !== null) pose(angleRef.current);
 
     const resize = () => {
       const w = el.clientWidth || 1;
@@ -166,6 +312,7 @@ export default function Engine3D({ step, glbUrl }: Props) {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       if (document.hidden) return;
+      if (angleRef.current !== null) pose(angleRef.current);
       controls.update();
       renderer.render(scene, camera);
     };
@@ -186,7 +333,7 @@ export default function Engine3D({ step, glbUrl }: Props) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [glbUrl]);
+  }, [glbUrl, lesson]);
 
   useEffect(() => {
     api.current?.setStep(step);

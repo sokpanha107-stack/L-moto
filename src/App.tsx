@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import ReportView from "./components/ReportView";
+const LessonView = lazy(() => import("./components/LessonView"));
 import SetupView from "./components/SetupView";
 import WiringView from "./components/WiringView";
 import WorkbenchView from "./components/WorkbenchView";
@@ -15,12 +16,13 @@ import {
 import { collectSourced, guardBuild, summarizeVerification } from "./utils/specGuard";
 import { usePersistentState } from "./utils/usePersistentState";
 
-type TabId = "setup" | "workbench" | "wiring" | "report";
+type TabId = "setup" | "workbench" | "wiring" | "lesson" | "report";
 
 const TABS: { id: TabId; en: string; km: string }[] = [
   { id: "setup", en: "Setup", km: "រៀបចំ" },
   { id: "workbench", en: "Workbench", km: "តុការងារ" },
   { id: "wiring", en: "Wiring", km: "ខ្សែភ្លើង" },
+  { id: "lesson", en: "Lesson", km: "មេរៀន" },
   { id: "report", en: "Report", km: "របាយការណ៍" },
 ];
 
@@ -107,6 +109,11 @@ export default function App() {
         {tab === "wiring" && (
           <WiringView engine={engine} summary={summary} checklist={checklist} onToggle={toggleCheck} />
         )}
+        {tab === "lesson" && (
+          <Suspense fallback={<p className="text-sm text-slate-400">Loading…</p>}>
+            <LessonView />
+          </Suspense>
+        )}
         {tab === "report" && (
           <ReportView
             config={config}
@@ -120,7 +127,7 @@ export default function App() {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-slate-700 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-slate-700 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
         aria-label="Sections"
       >
         {TABS.map((t) => (
@@ -151,7 +158,7 @@ function TabButton({
       className={
         row
           ? `min-h-11 rounded-xl px-4 text-sm font-semibold ${active ? "bg-amber-400 text-slate-900" : "bg-slate-800 text-slate-200"}`
-          : `flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${active ? "text-amber-400" : "text-slate-400"}`
+          : `flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "text-amber-400" : "text-slate-400"}`
       }
     >
       <span>{en}</span>
