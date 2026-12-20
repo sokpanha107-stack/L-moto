@@ -13,6 +13,7 @@
 import type {
   Brand,
   BrandId,
+  BomItem,
   BuildMode,
   CcTarget,
   EngineDef,
@@ -302,6 +303,57 @@ function pinout(): PinoutEntry[] {
   return base;
 }
 
+/* ───────────── wiring BOM: materials (consumables) vs tools (equipment) ───────────── */
+
+const bomRow = (
+  id: string,
+  kind: BomItem["kind"],
+  nameEn: string,
+  nameKm: string,
+  spec: string,
+  usedFor: string,
+  qtyUnit: string,
+  harness: BomItem["harness"] = "both",
+  protectionId?: BomItem["protectionId"],
+): BomItem => ({
+  id,
+  kind,
+  nameEn,
+  nameKm,
+  spec,
+  usedFor,
+  harness,
+  protectionId,
+  qty: tbd("" + qtyUnit, "verified_note", "Measure on the bike / count at the bench"),
+  ...draft("verified_note", "Workshop checklist", `${DRAFT_TAG} — generic list, quantities and sizes not entered.`),
+});
+
+function bomList(): BomItem[] {
+  return [
+    // Materials — used up
+    bomRow("m_sleeve", "material", "Braided Sleeving", "ស្រោមខ្សែ (Braided Sleeving)", "Size to the bundle diameter", "Abrasion cover over the harness", "m", "both", "braided_sleeving"),
+    bomRow("m_shrink", "material", "Heat Shrink", "ទុយោកំដៅរួម (Heat Shrink)", "Size to the joint / terminal", "Seal splices and terminals", "m", "both", "heat_shrink"),
+    bomRow("m_tape", "material", "High-Temp Tape", "កាសែតទប់កម្ដៅខ្ពស់ (High-Temp Tape)", "Rated for the nearest heat source", "Wrap wires near engine / exhaust", "roll", "both", "high_temp_tape"),
+    bomRow("m_wire", "material", "Automotive wire", "ខ្សែភ្លើង (Automotive wire)", "Gauge per circuit — see the harness table", "New / extended circuits", "m", "modified"),
+    bomRow("m_terminals", "material", "Crimp terminals", "ក្បាលចុងខ្សែ (Crimp terminals)", "Match wire gauge and connector family", "Wire ends", "pcs", "modified"),
+    bomRow("m_housings", "material", "Connector housings & seals", "ឈុតភ្ជាប់ (Connector housings)", "Match the original connector", "Rebuilt or extended connectors", "pcs", "modified"),
+    bomRow("m_fuse", "material", "Inline fuse & holder", "ហ្វុយស៊ីប (Inline fuse)", "Rating per circuit — do not guess", "Protect added circuits", "pcs", "modified"),
+    bomRow("m_relay", "material", "Relay", "រីឡេ (Relay)", "Coil and contact rating per load", "Switched loads", "pcs", "modified"),
+    bomRow("m_solder", "material", "Solder", "សំណប៉ាហាំង (Solder)", "Electrical grade", "Splices (if soldering)", "g", "modified"),
+    bomRow("m_ties", "material", "Cable ties", "ខ្សែចងប្លាស្ទិក (Cable ties)", "Size to the bundle", "Secure the harness", "pcs"),
+    bomRow("m_grease", "material", "Dielectric grease", "ខ្លាញ់ការពារ (Dielectric grease)", "Connector-safe type", "Keep water out of connectors", "tube"),
+    // Tools — reused
+    bomRow("t_stripper", "tool", "Wire stripper", "ឧបករណ៍បកខ្សែ (Wire stripper)", "Covers the gauges used", "Strip insulation", "pcs"),
+    bomRow("t_crimper", "tool", "Crimping tool", "ឧបករណ៍គៀបចុងខ្សែ (Crimping tool)", "Matches the terminal type", "Crimp terminals", "pcs", "modified"),
+    bomRow("t_cutter", "tool", "Side cutter", "ឧបករណ៍កាត់ខ្សែ (Side cutter)", "—", "Cut wire and ties", "pcs"),
+    bomRow("t_iron", "tool", "Soldering iron", "ដែកផ្សារ (Soldering iron)", "—", "Splices (if soldering)", "pcs", "modified"),
+    bomRow("t_heatgun", "tool", "Heat gun", "កាំភ្លើងកំដៅ (Heat gun)", "—", "Shrink the heat shrink", "pcs"),
+    bomRow("t_meter", "tool", "Multimeter", "ម៉ាស៊ីនវាស់ភ្លើង (Multimeter)", "—", "Continuity and voltage checks", "pcs"),
+    bomRow("t_release", "tool", "Terminal release tool", "ឧបករណ៍ដកចុងខ្សែ (Terminal release tool)", "Matches the connector family", "Remove pins from housings", "pcs"),
+    bomRow("t_marker", "tool", "Label marker", "ម៉ាកឃើរសរសេរស្លាក (Label marker)", "—", "Label wires before removal", "pcs"),
+  ];
+}
+
 /* ───────────── engines ───────────── */
 
 function ccTargets(values: number[]): CcTarget[] {
@@ -331,6 +383,7 @@ export const ENGINES: EngineDef[] = [
     lube: lubeTable(),
     harnesses: { stock: harness("stock"), modified: harness("modified") },
     ecuPinout: pinout(),
+    bom: bomList(),
     glbUrl: null,
   },
   {
@@ -350,6 +403,7 @@ export const ENGINES: EngineDef[] = [
     lube: lubeTable(),
     harnesses: { stock: harness("stock"), modified: harness("modified") },
     ecuPinout: pinout(),
+    bom: bomList(),
     glbUrl: null,
   },
 ];
